@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.1
+
+**Fox Launcher**
+
+- **The volume keys change the media volume in every app.** YouTube for Android TV takes the volume keys and does nothing with them, so the volume did not move while it was on screen. A small accessibility service now handles the volume keys before any app. It is turned on once over adb; the commands are in `launcher/src/com/foxlauncher/home/VolumeKeys.java`.
+
 ## 2.3.0
 
 **Fox Launcher**

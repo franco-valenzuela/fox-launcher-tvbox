@@ -121,10 +121,11 @@ Needs Android 7.1 or newer (SDK 25).
 1. Get `foxlauncher.apk` from the latest release of `fox-launcher-tvbox`. Check its SHA-256 against the one in the release notes, and its signing certificate with `apksigner verify --print-certs`. The official certificate SHA-256 is in `docs/VERIFY.md`. If either does not match, stop and tell me. I can also ask you to build it from source: `docs/BUILD.md`.
 2. Install it with `adb install -r`.
 3. Ask me whether apps left in the background may be closed, so the memory goes to the app on screen. An app that plays or downloads keeps running, and the "Apps de fondo" button on the home screen turns it off. If yes: `pm grant com.foxlauncher.home android.permission.SET_PROCESS_LIMIT`. If no, tell me to press that button once. This needs Fox Launcher 2.3 or newer; an older one answers that it did not request the permission, which is fine.
-4. Ask me whether it may read the box's usage log. With it, the home screen shows when each app was last opened and for how long in total. The data stays on the box: the launcher has no Internet permission. If yes: `appops set com.foxlauncher.home GET_USAGE_STATS allow`.
-5. Open it and send me a screenshot. If I like it: `cmd package set-home-activity com.foxlauncher.home/.MainActivity`.
-6. Keep the factory home screen enabled for now. Restart and check that Fox Launcher comes up by itself.
-7. Only then, and only if I agree, turn the factory home screen off with `pm disable-user`. Wait 20 seconds and check that it is listed as disabled.
+4. Ask me whether the remote's volume keys should always move the media volume. Some apps, YouTube among them, take the keys and do nothing with them. If yes: `settings put secure enabled_accessibility_services com.foxlauncher.home/com.foxlauncher.home.VolumeKeys` and `settings put secure accessibility_enabled 1`. First read both settings; if another service is already listed, add this one after a `:`. Needs Fox Launcher 2.3.1 or newer.
+5. Ask me whether it may read the box's usage log. With it, the home screen shows when each app was last opened and for how long in total. The data stays on the box: the launcher has no Internet permission. If yes: `appops set com.foxlauncher.home GET_USAGE_STATS allow`.
+6. Open it and send me a screenshot. If I like it: `cmd package set-home-activity com.foxlauncher.home/.MainActivity`.
+7. Keep the factory home screen enabled for now. Restart and check that Fox Launcher comes up by itself.
+8. Only then, and only if I agree, turn the factory home screen off with `pm disable-user`. Wait 20 seconds and check that it is listed as disabled.
 
 Undo: `pm enable <factory home package>`, `cmd package set-home-activity <factory home activity>`, then `adb uninstall com.foxlauncher.home`.
 

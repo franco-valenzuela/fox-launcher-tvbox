@@ -90,6 +90,7 @@ Fox Launcher uses 13 to 17 MB of memory on the test box. The factory home screen
 | `PACKAGE_USAGE_STATS` | Last opened, last closed, total time. Works only after the owner allows it |
 | `GET_PACKAGE_SIZE` | Size, data and cache in the Info panel |
 | `SET_PROCESS_LIMIT` | "Background apps: closed". Granted once over adb: `pm grant com.foxlauncher.home android.permission.SET_PROCESS_LIMIT` |
+| Accessibility service "Fox Launcher: volumen multimedia" | The volume keys always move the media volume, also in apps that take the keys. Turned on once over adb |
 | `RECEIVE_BOOT_COMPLETED` | Starts the service that keeps the launcher loaded and sets the background rule after a restart |
 
 There is **no** Internet permission. The launcher cannot send or receive anything.
