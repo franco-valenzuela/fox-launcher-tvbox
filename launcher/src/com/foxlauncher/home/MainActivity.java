@@ -11,7 +11,9 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.IPackageStatsObserver;
 import android.content.pm.PackageManager;
+import android.content.pm.PackageStats;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -20,14 +22,17 @@ import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.os.Bundle;
+import android.os.Debug;
 import android.os.Handler;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.TextUtils;
+import android.text.format.Formatter;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -129,6 +134,9 @@ public final class MainActivity extends Activity {
     private TextView date;
     private TextView network;
     private TextView ram;
+    private TextView bgButton;
+    /** The app last opened from here, closed on the way back home while background apps are closed. */
+    private String lastLaunched;
     private TextView heroTitle;
     private TextView heroSub;
     private TextView inicioLabel;
@@ -214,6 +222,9 @@ public final class MainActivity extends Activity {
         buildUi();
         loadApps();
         refresh();
+        // The volume keys move the media volume here, not the notification bell.
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
+        Keeper.start(this);
 
         IntentFilter filter = new IntentFilter();
         filter.addAction(Intent.ACTION_PACKAGE_ADDED);
@@ -238,6 +249,7 @@ public final class MainActivity extends Activity {
         // session that was cut short when the box lost power with the app still open.
         handler.removeCallbacks(heartbeat);
         Usage.endSession(prefs, System.currentTimeMillis(), SystemClock.elapsedRealtime());
+        closeLeftApp();
         syncUsage();
         refreshHero();
         ticks = 0;
@@ -372,6 +384,17 @@ public final class MainActivity extends Activity {
                         open(new Intent(Settings.ACTION_WIFI_SETTINGS));
                     }
                 }));
+        bgButton = button(S.t("Apps de fondo", "Background apps"),
+                S.t("Cerrar o permitir las apps que quedan abiertas detrás de la que usás",
+                        "Close or allow the apps left open behind the one in use"),
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        toggleBackground();
+                    }
+                });
+        buttons.addView(bgButton);
+        updateBgButton();
         buttons.addView(button(S.t("Liberar memoria", "Free memory"), S.t("Cerrar las apps que quedaron en segundo plano", "Close the apps left running in the background"),
                 new View.OnClickListener() {
                     @Override
@@ -1083,6 +1106,7 @@ public final class MainActivity extends Activity {
         prefs.edit().putInt(PREF_USES + a.pkg, a.uses).apply();
         long now = System.currentTimeMillis();
         Usage.beginSession(prefs, a.pkg, now, SystemClock.elapsedRealtime());
+        lastLaunched = a.pkg;
         handler.removeCallbacks(heartbeat);
         handler.postDelayed(heartbeat, HEARTBEAT_MS);
         return true;
@@ -1108,6 +1132,14 @@ public final class MainActivity extends Activity {
         ArrayList<String> names = new ArrayList<>();
         ArrayList<Runnable> actions = new ArrayList<>();
         final int index = pins.indexOf(a.pkg);
+
+        names.add(S.t("Info", "Info"));
+        actions.add(new Runnable() {
+            @Override
+            public void run() {
+                showInfo(a);
+            }
+        });
 
         names.add(S.t("Abrir", "Open"));
         actions.add(new Runnable() {
@@ -1168,14 +1200,6 @@ public final class MainActivity extends Activity {
             }
         }
 
-        names.add(S.t("Info de la app", "App info"));
-        actions.add(new Runnable() {
-            @Override
-            public void run() {
-                appInfo(a);
-            }
-        });
-
         names.add(S.t("Ocultar de la lista", "Hide from the list"));
         actions.add(new Runnable() {
             @Override
@@ -1235,15 +1259,7 @@ public final class MainActivity extends Activity {
      */
     private void menu(String title, List<String> names, final List<Runnable> actions, int destructiveFrom) {
         final Dialog dialog = new Dialog(this, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar);
-        LinearLayout column = box(LinearLayout.VERTICAL);
-        column.setPadding(px(16), px(16), px(16), px(16));
-
-        TextView heading = text(26, TEXT);
-        heading.setTypeface(MEDIUM);
-        heading.setText(title);
-        heading.setPadding(px(14), px(4), px(14), px(12));
-        column.addView(heading);
-
+        LinearLayout column = panelColumn(title);
         for (int i = 0; i < names.size(); i++) {
             if (i == destructiveFrom) {
                 View line = new View(this);
@@ -1254,29 +1270,50 @@ public final class MainActivity extends Activity {
                 column.addView(line, lp);
             }
             final int index = i;
-            final TextView row = text(22, i >= destructiveFrom ? RED : TEXT);
-            row.setText(names.get(i));
-            row.setPadding(px(14), px(10), px(14), px(10));
-            row.setFocusable(true);
-            row.setClickable(true);
-            row.setBackground(pill(false, 0x00FFFFFF));
-            row.setOnFocusChangeListener(new View.OnFocusChangeListener() {
-                @Override
-                public void onFocusChange(View v, boolean hasFocus) {
-                    row.setBackground(pill(hasFocus, 0x00FFFFFF));
-                }
-            });
-            row.setOnClickListener(new View.OnClickListener() {
+            panelRow(column, names.get(i), i >= destructiveFrom ? RED : TEXT, new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     dialog.dismiss();
                     actions.get(index).run();
                 }
             });
-            column.addView(row, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         }
+        showPanel(dialog, column);
+    }
 
+    /** The column of a panel in the launcher's own look, with its title on top. */
+    private LinearLayout panelColumn(String title) {
+        LinearLayout column = box(LinearLayout.VERTICAL);
+        column.setPadding(px(16), px(16), px(16), px(16));
+        TextView heading = text(26, TEXT);
+        heading.setTypeface(MEDIUM);
+        heading.setText(title);
+        heading.setPadding(px(14), px(4), px(14), px(12));
+        column.addView(heading);
+        return column;
+    }
+
+    /** A focusable row of a panel. */
+    private TextView panelRow(LinearLayout column, String name, int color, View.OnClickListener onClick) {
+        final TextView row = text(22, color);
+        row.setText(name);
+        row.setPadding(px(14), px(10), px(14), px(10));
+        row.setFocusable(true);
+        row.setClickable(true);
+        row.setBackground(pill(false, 0x00FFFFFF));
+        row.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                row.setBackground(pill(hasFocus, 0x00FFFFFF));
+            }
+        });
+        row.setOnClickListener(onClick);
+        column.addView(row, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        return row;
+    }
+
+    private void showPanel(Dialog dialog, LinearLayout column) {
         ScrollView scroller = new ScrollView(this);
         scroller.setVerticalScrollBarEnabled(false);
         scroller.addView(column);
@@ -1294,6 +1331,192 @@ public final class MainActivity extends Activity {
 
     private void appInfo(App a) {
         open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.pkg)));
+    }
+
+    // ------------------------------------------------------------------ info
+
+    /** How long the size of an app may take before the panel says it is not available. */
+    private static final int SIZE_TIMEOUT_MS = 10_000;
+
+    /**
+     * The app's size and memory, measured here because the system's app info screen on this
+     * firmware can stay on "Calculando…" with 0 B for minutes.
+     */
+    private void showInfo(final App a) {
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar);
+        LinearLayout column = panelColumn(a.label);
+        final TextView sizes = infoLine(column);
+        final TextView memory = infoLine(column);
+        sizes.setText(S.t("Midiendo tamaño…", "Measuring size…"));
+        showMemory(a.pkg, memory, null);
+        loadSizes(a.pkg, sizes);
+
+        panelRow(column, S.t("Cerrar app", "Close app"), TEXT, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).killBackgroundProcesses(a.pkg);
+                memory.setText(S.t("Cerrando…", "Closing…"));
+                handler.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        showMemory(a.pkg, memory, S.t(
+                                "Sigue abierta: tiene una tarea activa. Para detenerla, usá Ajustes del sistema.",
+                                "Still open: it has a task running. To stop it, use System settings."));
+                        updateStatus();
+                    }
+                }, 1200);
+            }
+        });
+        panelRow(column, S.t("Ajustes del sistema", "System settings"), TEXT, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+                appInfo(a);
+            }
+        });
+        showPanel(dialog, column);
+    }
+
+    private TextView infoLine(LinearLayout column) {
+        TextView t = text(20, TEXT_SOFT);
+        t.setSingleLine(false);
+        t.setPadding(px(14), px(2), px(14), px(10));
+        column.addView(t);
+        return t;
+    }
+
+    /** Asks Android for the app's size; says it is not available if no answer comes in time. */
+    private void loadSizes(String pkg, final TextView out) {
+        final boolean[] done = {false};
+        final Runnable timeout = new Runnable() {
+            @Override
+            public void run() {
+                if (!done[0]) {
+                    done[0] = true;
+                    out.setText(S.t("Tamaño no disponible: Android no respondió.",
+                            "Size not available: Android did not answer."));
+                }
+            }
+        };
+        try {
+            PackageManager pm = getPackageManager();
+            pm.getClass().getMethod("getPackageSizeInfo", String.class, IPackageStatsObserver.class)
+                    .invoke(pm, pkg, new IPackageStatsObserver.Stub() {
+                        @Override
+                        public void onGetStatsCompleted(final PackageStats st, final boolean ok) {
+                            handler.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (done[0]) {
+                                        return;
+                                    }
+                                    done[0] = true;
+                                    handler.removeCallbacks(timeout);
+                                    if (!ok || st == null) {
+                                        timeout.run();
+                                        return;
+                                    }
+                                    long code = st.codeSize + st.externalCodeSize + st.externalObbSize;
+                                    long data = st.dataSize + st.externalDataSize + st.externalMediaSize;
+                                    long cache = st.cacheSize + st.externalCacheSize;
+                                    out.setText(S.t("App ", "App ") + size(code)
+                                            + SEP + S.t("Datos ", "Data ") + size(data)
+                                            + SEP + S.t("Caché ", "Cache ") + size(cache));
+                                }
+                            });
+                        }
+                    });
+            handler.postDelayed(timeout, SIZE_TIMEOUT_MS);
+        } catch (Exception e) {
+            timeout.run();
+        }
+    }
+
+    private String size(long bytes) {
+        return Formatter.formatShortFileSize(this, bytes);
+    }
+
+    /**
+     * Shows how much memory the app's processes use, or that it is closed. {@code stillOpen},
+     * when given, is added if the app is still running.
+     */
+    private void showMemory(String pkg, TextView out, String stillOpen) {
+        ArrayList<Integer> pids = pidsOf(pkg);
+        if (pids.isEmpty()) {
+            out.setText(S.t("Cerrada: no usa RAM.", "Closed: uses no RAM."));
+            return;
+        }
+        int[] array = new int[pids.size()];
+        for (int i = 0; i < array.length; i++) {
+            array[i] = pids.get(i);
+        }
+        long kb = 0;
+        for (Debug.MemoryInfo mi : ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).getProcessMemoryInfo(array)) {
+            kb += mi.getTotalPss();
+        }
+        String line = S.t("Abierta: usa ", "Open: uses ") + (kb + 512) / 1024 + S.t(" MB de RAM.", " MB of RAM.");
+        out.setText(stillOpen == null ? line : line + "\n" + stillOpen);
+    }
+
+    /**
+     * Process ids of an app that is running something: its main process and any
+     * "package:name" ones. /proc is hidden from apps on this firmware, so this asks Android for
+     * the running services; an app with nothing running is closed within a second of leaving it.
+     */
+    private ArrayList<Integer> pidsOf(String pkg) {
+        ArrayList<Integer> found = new ArrayList<>();
+        List<ActivityManager.RunningServiceInfo> services =
+                ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).getRunningServices(200);
+        if (services != null) {
+            for (ActivityManager.RunningServiceInfo si : services) {
+                if (si.pid > 0 && !found.contains(si.pid)
+                        && (si.process.equals(pkg) || si.process.startsWith(pkg + ":"))) {
+                    found.add(si.pid);
+                }
+            }
+        }
+        return found;
+    }
+
+    // ------------------------------------------------------- background apps
+
+    /**
+     * Android keeps the app just left as "previous" and out of reach of the background limit, so
+     * the launcher closes it itself. An app still playing or downloading keeps running: Android
+     * does not let this close a process with a foreground task.
+     */
+    private void closeLeftApp() {
+        final String pkg = lastLaunched;
+        lastLaunched = null;
+        if (pkg == null || !Keeper.backgroundClosed(prefs)) {
+            return;
+        }
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).killBackgroundProcesses(pkg);
+                updateStatus();
+            }
+        }, 800);
+    }
+
+    private void toggleBackground() {
+        boolean closed = !Keeper.backgroundClosed(prefs);
+        prefs.edit().putBoolean(Keeper.PREF_BG_CLOSED, closed).apply();
+        updateBgButton();
+        if (!Keeper.apply(this)) {
+            toast(S.t("Android no dejó cambiarlo: falta un permiso (ver Keeper.java).",
+                    "Android did not allow it: a permission is missing (see Keeper.java)."));
+        } else {
+            toast(closed ? S.t("Las apps de fondo se cierran solas", "Background apps now close by themselves")
+                    : S.t("Las apps pueden quedar abiertas de fondo", "Apps may now stay open in the background"));
+        }
+    }
+
+    private void updateBgButton() {
+        bgButton.setText(Keeper.backgroundClosed(prefs)
+                ? S.t("Apps de fondo: cerradas", "Background apps: closed")
+                : S.t("Apps de fondo: permitidas", "Background apps: allowed"));
     }
 
     // ----------------------------------------------------------- persistence

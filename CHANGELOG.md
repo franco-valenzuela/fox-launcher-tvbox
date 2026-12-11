@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.3.0
+
+**Fox Launcher**
+
+- **Apps left in the background are closed.** When you come back home, the launcher closes the app you just left, and Android keeps no other app cached behind the one on screen. An app that is playing or downloading keeps running, because Android does not let the launcher close it. The new "Apps de fondo" button in the top bar turns this off and on.
+- **The launcher stays in memory.** A small service with a hidden notification keeps it loaded, so Home answers at once even when memory is short. The same service sets the background rule again after every restart.
+- **New "Info" entry in an app's menu.** It shows the app's size, data and cache, how much memory it uses, a button to close it and a button to Android's own app screen. On the test box that screen stayed on "Calculando..." with 0 B for minutes. Info answers at once, and says so after 10 seconds if Android does not answer.
+- **The volume keys change the media volume on the home screen.** Before, they changed the notification volume (the bell).
+- The old "Info de la app" entry is gone. Info has a button to the same screen.
+
+**The prompt**
+
+- Fix E grants the permission the background rule needs, after asking.
+
 ## 2.2.0
 
 The prompt no longer uses root. The APK did not change: it is the 2.1.0 file.

@@ -124,6 +124,8 @@ What it gives you:
 - A **Home** row with up to 5 apps that **you** choose.
 - A small list with all your other apps. The apps you open most come first.
 - The background takes the colour of the app you are on.
+- Apps you leave are closed, so the memory goes to the app on screen. A button in the top bar turns this off.
+- Info in an app's menu shows its size, data, cache and memory, and can close it.
 - No animations. No advertising. No account.
 - **It cannot use the Internet.** The app does not have that permission.
 - Spanish and English. The box language decides which one you see.

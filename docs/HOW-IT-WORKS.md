@@ -30,7 +30,7 @@ sequenceDiagram
 ```
 +--------------------------------------------------------------------------+
 |  18:05:32                                   My Wi-Fi  ·  Free RAM 39 MB  |
-|  Saturday, November 14                [Wi-Fi] [Free memory] [Settings]   |
+|  Saturday, November 14  [Wi-Fi] [Background apps] [Free memory] [Settings]|
 |                                                                          |
 |        +--------------------------------------------------------+        |
 |        |                        YouTube                         |  app   |
@@ -88,6 +88,9 @@ Fox Launcher uses 13 to 17 MB of memory on the test box. The factory home screen
 | `ACCESS_WIFI_STATE` | The Wi-Fi name in the top bar |
 | `KILL_BACKGROUND_PROCESSES` | The "Free memory" button |
 | `PACKAGE_USAGE_STATS` | Last opened, last closed, total time. Works only after the owner allows it |
+| `GET_PACKAGE_SIZE` | Size, data and cache in the Info panel |
+| `SET_PROCESS_LIMIT` | "Background apps: closed". Granted once over adb: `pm grant com.foxlauncher.home android.permission.SET_PROCESS_LIMIT` |
+| `RECEIVE_BOOT_COMPLETED` | Starts the service that keeps the launcher loaded and sets the background rule after a restart |
 
 There is **no** Internet permission. The launcher cannot send or receive anything.
 
@@ -121,4 +124,6 @@ Everything stays on the box.
 - Tested on one box. The English texts of the launcher were not seen on a real box, because the test box is set to Spanish.
 - The "Opening…" notice shows for a very short time when an app opens quickly.
 - The "Free memory" button can only close apps that Android itself allows to be closed.
+- "Background apps: closed" works in two parts. Closing the app you just left needs no permission. Keeping no other app cached needs `SET_PROCESS_LIMIT`; without it the launcher still closes the app you left.
+- Info shows memory only for apps that are running a task. The box hides the process list from apps, and an app with nothing running is closed a second after you leave it.
 - "Uninstall" always shows Android's own confirmation. That is Android's rule.
