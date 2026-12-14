@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.4.0
+
+**Fox Launcher**
+
+- **Free storage on the home screen.** The top bar now shows how much storage is left, next to the free RAM. Below 1 GB it turns amber and a "Free storage" button appears. The button opens Android's Storage screen, where you can clear the cached data of every app. Android lets only system apps clear that cache by themselves. A box that runs out of storage stalls and restarts, which is what happened on the test box when a large app download filled it.
+- **Free storage is read from the kernel.** Some box firmwares report more storage than the box has, the same way they report 4 GB of RAM on a 1 GB box. The launcher now asks the kernel directly and shows the real figure.
+- **The launcher gives memory back while another app is open.** When you open an app, the launcher drops the large home-row pictures and lets its memory shrink, from about 30 MB to about 13 MB on the test box. The pictures come back when you return to the home screen.
+
 ## 2.3.1
 
 **Fox Launcher**

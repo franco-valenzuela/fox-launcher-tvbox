@@ -28,8 +28,12 @@ import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.os.Bundle;
 import android.os.Debug;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.SystemClock;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.StructStatVfs;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.text.format.Formatter;
@@ -77,6 +81,9 @@ public final class MainActivity extends Activity {
     /** Free memory, in MB, below which the figure turns amber and then red. */
     private static final int RAM_LOW_MB = 20;
     private static final int RAM_CRITICAL_MB = 10;
+    /** Below this much free storage Android starts to stall, so the home screen warns. */
+    private static final long DISK_LOW_MB = 1024;
+    private static final long DISK_CRITICAL_MB = 500;
     /** How long the opening notice may stay if the app never takes the screen. */
     private static final int OPENING_TIMEOUT_MS = 15_414;
     private static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
@@ -134,6 +141,10 @@ public final class MainActivity extends Activity {
     private TextView date;
     private TextView network;
     private TextView ram;
+    private TextView disk;
+    private TextView diskButton;
+    /** The large tile art was dropped while another app was on screen. */
+    private boolean artReleased;
     private TextView bgButton;
     /** The app last opened from here, closed on the way back home while background apps are closed. */
     private String lastLaunched;
@@ -250,6 +261,7 @@ public final class MainActivity extends Activity {
         handler.removeCallbacks(heartbeat);
         Usage.endSession(prefs, System.currentTimeMillis(), SystemClock.elapsedRealtime());
         closeLeftApp();
+        restoreArt();
         syncUsage();
         refreshHero();
         ticks = 0;
@@ -374,8 +386,10 @@ public final class MainActivity extends Activity {
         statusRow.setPadding(px(8), px(4), 0, px(12));
         network = text(18, TEXT_SOFT);
         ram = text(18, TEXT_SOFT);
+        disk = text(18, TEXT_SOFT);
         statusRow.addView(network);
         statusRow.addView(ram);
+        statusRow.addView(disk);
         LinearLayout buttons = box(LinearLayout.HORIZONTAL);
         buttons.addView(button("Wi-Fi", S.t("Abrir la configuración de redes Wi-Fi", "Open the Wi-Fi network settings"),
                 new View.OnClickListener() {
@@ -395,6 +409,21 @@ public final class MainActivity extends Activity {
                 });
         buttons.addView(bgButton);
         updateBgButton();
+        // Shown only while storage runs low: opens the storage screen, where the cached data
+        // of every app can be cleared. Android keeps that action for system apps.
+        diskButton = button(S.t("Liberar espacio", "Free storage"),
+                S.t("Abrir Almacenamiento para borrar los datos en caché de las apps",
+                        "Open Storage to clear the cached data of the apps"),
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        if (!open(new Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))) {
+                            open(new Intent(Settings.ACTION_SETTINGS));
+                        }
+                    }
+                });
+        diskButton.setVisibility(View.GONE);
+        buttons.addView(diskButton);
         buttons.addView(button(S.t("Liberar memoria", "Free memory"), S.t("Cerrar las apps que quedaron en segundo plano", "Close the apps left running in the background"),
                 new View.OnClickListener() {
                     @Override
@@ -1631,6 +1660,64 @@ public final class MainActivity extends Activity {
         long mb = availableMemory() / 1048576;
         ram.setText(S.t("RAM libre ", "Free RAM ") + mb + " MB");
         ram.setTextColor(mb < RAM_CRITICAL_MB ? RED : mb < RAM_LOW_MB ? AMBER : TEXT_SOFT);
+        long freeMb = freeStorage() / 1048576;
+        if (freeMb >= 0) {
+            disk.setText(SEP + S.t("Espacio libre ", "Free storage ") + formatMb(freeMb));
+            disk.setTextColor(freeMb < DISK_CRITICAL_MB ? RED : freeMb < DISK_LOW_MB ? AMBER : TEXT_SOFT);
+            diskButton.setVisibility(freeMb < DISK_LOW_MB ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    /**
+     * Free bytes on the data partition, where apps and their caches live; -1 if unknown.
+     * Asks the kernel directly: some box firmwares inflate the figure that StatFs reports,
+     * the same way they inflate the RAM size.
+     */
+    private static long freeStorage() {
+        try {
+            StructStatVfs st = Os.statvfs(Environment.getDataDirectory().getPath());
+            return st.f_bavail * st.f_frsize;
+        } catch (ErrnoException | RuntimeException e) {
+            return -1;
+        }
+    }
+
+    private static String formatMb(long mb) {
+        if (mb < 1024) {
+            return mb + " MB";
+        }
+        long tenths = mb * 10 / 1024;
+        return (tenths / 10) + S.t(",", ".") + (tenths % 10) + " GB";
+    }
+
+    /**
+     * Another app is on screen: drop the large tile art and let the heap shrink, so that app
+     * gets the memory. The art comes back in {@link #restoreArt()} when the home screen returns.
+     */
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_UI_HIDDEN && !artReleased) {
+            artReleased = true;
+            for (App a : apps) {
+                a.big = null;
+            }
+            Runtime.getRuntime().gc();
+        }
+    }
+
+    private void restoreArt() {
+        if (!artReleased) {
+            return;
+        }
+        artReleased = false;
+        boolean wide = wideTiles();
+        for (TileView t : tiles) {
+            if (t.app != null && pins.contains(t.app.pkg)) {
+                ensureBig(t.app, wide);
+                t.invalidate();
+            }
+        }
     }
 
     /** Asks Android to drop every background process it is willing to drop. */

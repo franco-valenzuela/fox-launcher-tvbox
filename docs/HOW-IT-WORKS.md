@@ -29,7 +29,7 @@ sequenceDiagram
 
 ```
 +--------------------------------------------------------------------------+
-|  18:05:32                                   My Wi-Fi  ·  Free RAM 39 MB  |
+|  18:05:32        My Wi-Fi  ·  Free RAM 39 MB  ·  Free storage 1.9 GB     |
 |  Saturday, November 14  [Wi-Fi] [Background apps] [Free memory] [Settings]|
 |                                                                          |
 |        +--------------------------------------------------------+        |
@@ -128,3 +128,4 @@ Everything stays on the box.
 - "Background apps: closed" works in two parts. Closing the app you just left needs no permission. Keeping no other app cached needs `SET_PROCESS_LIMIT`; without it the launcher still closes the app you left.
 - Info shows memory only for apps that are running a task. The box hides the process list from apps, and an app with nothing running is closed a second after you leave it.
 - "Uninstall" always shows Android's own confirmation. That is Android's rule.
+- The launcher cannot clear the cache of other apps by itself: Android keeps that action for system apps. Below 1 GB of free storage it shows a "Free storage" button that opens Android's Storage screen, where you clear it.
